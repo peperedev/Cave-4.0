@@ -35,6 +35,11 @@
     #live video{flex:1;min-height:0;width:100%;object-fit:contain}
     dialog{border:2px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);max-width:440px;width:calc(100% - 24px);padding:18px}
     [hidden]{display:none!important}
+    .gauge{display:grid;grid-template-columns:70px 1fr 48px;gap:8px;align-items:center;margin:4px 0;font-size:.9rem}
+    .gauge div{height:10px;background:var(--line);border-radius:9px;overflow:hidden}
+    .gauge i{display:block;height:100%;background:var(--wine)}
+    .note-item{margin:8px 0;padding:8px 12px;border-radius:12px;background:var(--bg)}
+    .note-item p{margin:4px 0 0;font-size:.88rem;color:var(--mute)}
   </style>
 </head>
 <body>
@@ -93,6 +98,6 @@
   </div>
 </dialog>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
