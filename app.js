@@ -191,29 +191,91 @@ Si non reconnu : {"trouve":false}`;
   }
 }
 
+function curve(a, p, q, b, y) {
+  const lo = Math.min(a, y) - 1, hi = Math.max(b, y) + 1;
+  const x = (v) => Math.round(10 + ((v - lo) / (hi - lo)) * 300);
+  const n = Math.min(270, Math.max(50, x(y)));
+  const box = el("div");
+  box.innerHTML = `<svg viewBox="0 0 320 150" role="img" aria-label="Courbe d'évolution du vin" style="width:100%;font-size:12px;fill:currentColor">
+  <rect x="${x(p)}" y="25" width="${Math.max(3, x(q) - x(p))}" height="100" style="fill:var(--gold);opacity:.3"/>
+  <path d="M10 120 C${x(a)} 110 ${x(a)} 40 ${x(p)} 35 L${x(q)} 35 C${x(b)} 40 ${x(b)} 100 310 118" style="fill:none;stroke:var(--wine);stroke-width:4;stroke-linecap:round"/>
+  <line x1="${x(y)}" x2="${x(y)}" y1="22" y2="125" style="stroke:currentColor;stroke-width:2;stroke-dasharray:4 3"/>
+  <text x="${n}" y="14" text-anchor="middle">Aujourd'hui (${y})</text>
+  <text x="${x(a)}" y="142" text-anchor="middle">${a}</text><text x="${x(b)}" y="142" text-anchor="middle">${b}</text></svg>`;
+  return box;
+}
+
 function renderSheet(box, w) {
   const card = el("article", null, "label");
   card.append(el("h2", w.nom || "Vin"));
   card.append(el("p", [w.producteur, w.millesime, w.region, w.couleur].filter(Boolean).join(", "), "mute"));
-  card.append(el("div", w.prix_moyen || "Prix non renseigne", "price"));
+  card.append(el("div", w.prix_moyen || "Prix non renseigné", "price"));
   if (w.avis) card.append(el("p", w.avis));
 
+  // --- Quand le boire + courbe de garde ---
+  const a = +w.boire_de, b = +w.boire_a, y = new Date().getFullYear();
+  card.append(el("h3", "Quand le boire"));
+  if (a && b) {
+    const p = +w.apogee_de || Math.round(a + (b - a) / 3);
+    const q = +w.apogee_a || Math.round(b - (b - a) / 3);
+    card.append(el("p", y < a ? "🌱 Jeune : à garder encore" : y > b ? "🍂 Apogée probablement passée" : y >= p && y <= q ? "🏆 À son apogée" : "🍷 À maturité"));
+    card.append(curve(a, p, q, b, y));
+    card.append(el("p", `À boire : ${a}–${b}. Apogée : ${p}–${q}.`));
+    if (w.garde_detail) card.append(el("p", w.garde_detail, "mute"));
+  } else {
+    card.append(el("p", "Période de garde inconnue.", "mute"));
+  }
+
+  // --- Jauges de profil ---
+  const makeGauge = (name, v) => {
+    v = +v;
+    if (!(v >= 1 && v <= 5)) return null;
+    const g = el("div", null, "gauge");
+    const t = el("div"), f = el("i");
+    f.style.width = (v * 20) + "%";
+    t.append(f);
+    g.append(el("span", name), t, el("span", String(v).replace(".", ",") + "/5"));
+    return g;
+  };
+  if (w.profil) {
+    card.append(el("h3", "Profil"));
+    ["Corps", "Tanins", "Acidité", "Sucre"].forEach((lbl) => {
+      const key = lbl.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const g = makeGauge(lbl, w.profil[key]);
+      if (g) card.append(g);
+    });
+  }
+
+  // --- Accords ---
   const chips = el("div", null, "chips");
-  (w.accords || []).slice(0, 4).forEach((a) => chips.append(el("span", a)));
+  (w.accords || []).slice(0, 4).forEach((acc) => chips.append(el("span", acc)));
   if (chips.childNodes.length) card.append(el("h3", "Accords"), chips);
 
+  // --- Notations multi-sources ---
+  const notes = (Array.isArray(w.notes_millesimes) ? w.notes_millesimes : [])
+    .filter((n) => n && +n.annee && +n.note_sur_5 >= 1 && +n.note_sur_5 <= 5)
+    .sort((m, n) => n.annee - m.annee);
+  if (notes.length) {
+    card.append(el("h3", w.notes_annees_proches ? "Notes (années proches)" : "Notes (sites & guides)"));
+    notes.forEach((n) => {
+      const item = el("div", null, "note-item");
+      const g = makeGauge(String(+n.annee), n.note_sur_5);
+      if (g) item.append(g);
+      const meta = [n.source, n.avis].filter(Boolean).join(" — ");
+      if (meta) item.append(el("p", meta));
+      card.append(item);
+    });
+    if (w.note) card.append(el("p", w.note, "mute"));
+  }
+
+  // --- Quantité & mémo personnel ---
   const qty = el("input");
-  qty.type = "number";
-  qty.min = 0;
-  qty.value = w.qte ?? 1;
-
+  qty.type = "number"; qty.min = 0; qty.value = w.qte ?? 1;
   const memo = el("textarea");
-  memo.placeholder = "Notes de degustation, casier...";
-  memo.value = w.memo || "";
+  memo.placeholder = "Notes de dégustation, casier..."; memo.value = w.memo || "";
 
-  const saveBtn = el("button", w.id ? "Enregistrer" : "Ajouter a ma cave", "on");
+  const saveBtn = el("button", w.id ? "Enregistrer" : "Ajouter à ma cave", "on");
   const status = el("p", null, "mute");
-
   saveBtn.onclick = () => {
     const id = w.id || "w_" + Date.now();
     const record = { ...w, id, qte: Math.max(0, Number(qty.value) || 0), memo: memo.value };
@@ -222,13 +284,15 @@ function renderSheet(box, w) {
     else wines.push(record);
     w.id = id;
     saveCave();
-    status.textContent = "Enregistre dans votre cave.";
+    status.textContent = "Enregistré dans votre cave.";
   };
 
-  card.append(el("h3", "Quantite"), qty, el("h3", "Notes"), memo, el("div", null, "row"), status);
-  card.lastChild.previousSibling.append(saveBtn);
+  const row = el("div", null, "row");
+  row.append(saveBtn);
+  card.append(el("h3", "Quantité"), qty, el("h3", "Mes notes"), memo, row, status);
   box.replaceChildren(card);
 }
+
 
 function drawCave() {
   const filter = ($("filter").value || "").toLowerCase();
