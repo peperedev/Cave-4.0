@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ma cave</title>
+  <meta name="description" content="Application de cave a vin : scannez une bouteille, consultez prix moyen, garde, accords et notes.">
+  <meta name="theme-color" content="#5c1030">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="196x196" href="icon.png">
+  <style>
+    :root{--bg:#fbeff0;--card:#fff;--ink:#35121f;--mute:#7d5a66;--line:#ebcfd6;--wine:#8e1f47;--hero:#5c1030;--gold:#f2c14e}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+    main{max-width:640px;margin:0 auto;padding:16px}
+    header{background:var(--hero);color:#fff;border-radius:20px;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+    header h1{margin:0;font-size:1.7rem}
+    header p{margin:4px 0 0;color:#f6d6df;font-size:.92rem}
+    .hdr-btn{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);color:#fff;padding:8px 14px;border-radius:999px;font-weight:700;cursor:pointer}
+    nav,.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+    button,.btn{font:inherit;font-weight:700;padding:12px 16px;border:2px solid var(--wine);border-radius:999px;background:none;color:var(--wine);cursor:pointer;text-align:center}
+    .on{background:var(--wine);color:#fff}
+    button:disabled{opacity:.5}
+    .row>*,.row>label,nav>*{flex:1}
+    #shoot{width:100%;padding:18px;background:var(--gold);border-color:var(--gold);color:#35121f}
+    input,textarea{width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit}
+    .label{background:var(--card);border-top:6px solid var(--wine);border-radius:16px;padding:16px;margin-top:12px}
+    .price{font-size:1.4rem;font-weight:700;color:var(--wine);margin:8px 0}
+    .mute{color:var(--mute);font-size:.92rem}
+    .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+    .chips span{background:var(--bg);border-radius:999px;padding:4px 12px}
+    .wine{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-top:8px;border-radius:14px;background:var(--card);color:var(--ink);border-color:var(--line)}
+    .wine img{width:44px;height:58px;object-fit:cover;border-radius:8px}
+    #live{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;padding:12px}
+    #live video{flex:1;min-height:0;width:100%;object-fit:contain}
+    dialog{border:2px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);max-width:440px;width:calc(100% - 24px);padding:18px}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Ma cave</h1>
+      <p>Scannez ou recherchez une bouteille</p>
+    </div>
+    <button id="cfgBtn" class="hdr-btn" type="button">API</button>
+  </header>
+
+  <nav>
+    <button id="tS" class="on" type="button">Scanner</button>
+    <button id="tC" type="button">Cave</button>
+  </nav>
+
+  <section id="scan">
+    <div class="row"><button id="shoot" type="button">Scanner une bouteille</button></div>
+    <div class="row">
+      <label class="btn">Importer une image
+        <input id="fileInput" type="file" accept="image/*" hidden>
+      </label>
+    </div>
+    <div id="live" hidden>
+      <video id="video" playsinline muted autoplay></video>
+      <div class="row">
+        <button id="stop" type="button">Fermer</button>
+        <button id="flash" type="button" hidden>Flash</button>
+        <button id="snap" type="button">Photo</button>
+      </div>
+    </div>
+    <div class="row">
+      <input id="q" placeholder="Domaine, cuvee, millesime">
+      <button id="go" type="button" style="flex:0">Chercher</button>
+    </div>
+    <p id="msg" class="mute" role="status">Pret.</p>
+    <div id="res"></div>
+  </section>
+
+  <section id="cave" hidden>
+    <input id="filter" placeholder="Filtrer ma cave">
+    <p id="total" class="mute"></p>
+    <div id="list"></div>
+    <div id="detail"></div>
+  </section>
+</main>
+
+<dialog id="cfgDlg">
+  <h2>Cle API Gemini</h2>
+  <p class="mute">Stockee localement sur cet appareil.</p>
+  <input id="apiKeyInput" type="password" placeholder="AIza...">
+  <div class="row" style="margin-top:12px">
+    <button id="cfgCancel" type="button">Annuler</button>
+    <button id="cfgSave" type="button" class="on">Enregistrer</button>
+  </div>
+</dialog>
+
+<script src="app.js?v=6"></script>
+</body>
+</html>

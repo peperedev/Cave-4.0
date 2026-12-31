@@ -1,0 +1,317 @@
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+
+let wines = [];
+let busy = false;
+let stream = null;
+let torch = false;
+
+const say = (t) => { $("msg").textContent = t; };
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js?v=6").catch(() => {});
+  });
+}
+
+const getApiKey = () => {
+  try { return (localStorage.getItem("gemini_api_key") || "").trim(); } catch (_) { return ""; }
+};
+const setApiKey = (k) => {
+  try {
+    const v = (k || "").trim();
+    if (v) localStorage.setItem("gemini_api_key", v);
+    else localStorage.removeItem("gemini_api_key");
+  } catch (_) {}
+};
+
+const loadCave = () => {
+  try { wines = JSON.parse(localStorage.getItem("cave") || "[]"); } catch (_) { wines = []; }
+  drawCave();
+};
+const saveCave = () => {
+  localStorage.setItem("cave", JSON.stringify(wines));
+  drawCave();
+};
+
+$("cfgBtn").onclick = () => {
+  $("apiKeyInput").value = getApiKey();
+  $("cfgDlg").showModal();
+};
+$("cfgCancel").onclick = () => $("cfgDlg").close();
+$("cfgSave").onclick = () => {
+  setApiKey($("apiKeyInput").value);
+  $("cfgDlg").close();
+  say(getApiKey() ? "Cle API Gemini enregistree." : "Cle API Gemini effacee.");
+};
+
+async function shrink(file, maxDim) {
+  const bitmap = await createImageBitmap(file);
+  const ratio = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+  canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function parseJsonLoose(raw) {
+  const clean = String(raw || "").replace(/```json|```/gi, "").trim();
+  const start = clean.indexOf("{");
+  const end = clean.lastIndexOf("}");
+  if (start === -1 || end === -1) throw new Error("Reponse JSON invalide");
+  return JSON.parse(clean.slice(start, end + 1));
+}
+
+async function callGeminiOnce(apiKey, model, prompt, blob, useSearch) {
+  const parts = [{ text: prompt }];
+  if (blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    parts.push({ inline_data: { mime_type: blob.type || "image/jpeg", data: btoa(bin) } });
+  }
+  const body = { contents: [{ parts }] };
+  if (useSearch) body.tools = [{ google_search: {} }];
+
+  const resp = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }
+  );
+  if (!resp.ok) {
+    let detail = "";
+    try {
+      const errJson = await resp.json();
+      detail = (errJson && errJson.error && errJson.error.message) || "";
+    } catch (_) {}
+    const err = new Error(`${model} HTTP ${resp.status}${detail ? " - " + detail : ""}`);
+    err.status = resp.status;
+    throw err;
+  }
+
+  const data = await resp.json();
+  const cand = data.candidates && data.candidates[0];
+  const text = ((cand && cand.content && cand.content.parts) || []).map((p) => p.text || "").join("");
+  const chunks = (cand && cand.groundingMetadata && cand.groundingMetadata.groundingChunks) || [];
+  const sources = chunks.map((c) => c.web).filter(Boolean).map((w) => ({ url: w.uri, title: w.title || w.uri }));
+  return { text, sources, usedWeb: useSearch };
+}
+
+async function callGemini(prompt, blob) {
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error("NO_KEY");
+
+  const attempts = [
+    ["gemini-2.5-flash", true],
+    ["gemini-2.5-flash", false],
+    ["gemini-2.0-flash", true],
+    ["gemini-2.0-flash", false]
+  ];
+  let lastError = null;
+  for (const [model, useSearch] of attempts) {
+    try {
+      return await callGeminiOnce(apiKey, model, prompt, blob, useSearch);
+    } catch (e) {
+      lastError = e;
+      if (e && (e.status === 400 || e.status === 401 || e.status === 403) && !useSearch) {
+        break;
+      }
+    }
+  }
+  throw lastError || new Error("API Gemini indisponible");
+}
+
+async function searchWine(file, queryText, prevMeta, targetBox) {
+  if (busy) return;
+  busy = true;
+  $("go").disabled = true;
+  if (!prevMeta) $("res").replaceChildren();
+
+  try {
+    let blob = null;
+    let thumb = "";
+    if (file) {
+      const big = await shrink(file, 1200);
+      blob = await new Promise((resolve) => big.toBlob(resolve, "image/jpeg", 0.85));
+      thumb = (await shrink(file, 120)).toDataURL("image/jpeg", 0.65);
+    }
+
+    const prompt = `Tu es sommelier. ${file ? "Identifie le vin sur la photo." : "Identifie ce vin : " + queryText}
+Reponds uniquement en JSON valide, en francais :
+{"trouve":true,"nom":"","producteur":"","millesime":2020,"region":"","couleur":"","prix_moyen":"environ 15 € (75 cl)","boire_de":2024,"boire_a":2030,"apogee_de":2026,"apogee_a":2028,"garde_detail":"courte phrase","profil":{"corps":3,"tanins":3,"acidite":3,"sucre":1},"points_forts":[""],"points_faibles":[""],"accords":[""],"avis":"resume court","certitude":"haute|moyenne|faible"}
+Si non reconnu : {"trouve":false}`;
+
+    say("Recherche en cours...");
+    const result = await callGemini(prompt, blob);
+    const wine = parseJsonLoose(result.text);
+    if (!wine.trouve) {
+      say("Bouteille non reconnue. Essayez avec le nom complet.");
+      return;
+    }
+
+    wine.thumb = thumb;
+    wine.web = result.usedWeb;
+    wine.sources = (result.sources || []).filter((s) => /^https?:/.test(s.url)).slice(0, 4);
+    if (prevMeta) {
+      wine.id = prevMeta.id;
+      wine.qte = prevMeta.qte;
+      wine.memo = prevMeta.memo;
+      if (prevMeta.thumb) wine.thumb = prevMeta.thumb;
+      if (prevMeta.year) wine.millesime = prevMeta.year;
+    }
+
+    say("Fiche prete. Verifiez et ajoutez a votre cave.");
+    renderSheet(targetBox || $("res"), wine);
+  } catch (e) {
+    const msg = (e && e.message) || String(e) || "erreur inconnue";
+    if (msg === "NO_KEY") {
+      say("Ajoutez votre cle API Gemini via le bouton API.");
+    } else {
+      say(`La recherche a echoue (${msg}).`);
+    }
+  } finally {
+    busy = false;
+    $("go").disabled = false;
+  }
+}
+
+function renderSheet(box, w) {
+  const card = el("article", null, "label");
+  card.append(el("h2", w.nom || "Vin"));
+  card.append(el("p", [w.producteur, w.millesime, w.region, w.couleur].filter(Boolean).join(", "), "mute"));
+  card.append(el("div", w.prix_moyen || "Prix non renseigne", "price"));
+  if (w.avis) card.append(el("p", w.avis));
+
+  const chips = el("div", null, "chips");
+  (w.accords || []).slice(0, 4).forEach((a) => chips.append(el("span", a)));
+  if (chips.childNodes.length) card.append(el("h3", "Accords"), chips);
+
+  const qty = el("input");
+  qty.type = "number";
+  qty.min = 0;
+  qty.value = w.qte ?? 1;
+
+  const memo = el("textarea");
+  memo.placeholder = "Notes de degustation, casier...";
+  memo.value = w.memo || "";
+
+  const saveBtn = el("button", w.id ? "Enregistrer" : "Ajouter a ma cave", "on");
+  const status = el("p", null, "mute");
+
+  saveBtn.onclick = () => {
+    const id = w.id || "w_" + Date.now();
+    const record = { ...w, id, qte: Math.max(0, Number(qty.value) || 0), memo: memo.value };
+    const idx = wines.findIndex((item) => item.id === id);
+    if (idx >= 0) wines[idx] = record;
+    else wines.push(record);
+    w.id = id;
+    saveCave();
+    status.textContent = "Enregistre dans votre cave.";
+  };
+
+  card.append(el("h3", "Quantite"), qty, el("h3", "Notes"), memo, el("div", null, "row"), status);
+  card.lastChild.previousSibling.append(saveBtn);
+  box.replaceChildren(card);
+}
+
+function drawCave() {
+  const filter = ($("filter").value || "").toLowerCase();
+  const filtered = wines.filter((w) =>
+    [w.nom, w.producteur, w.region, w.millesime, w.couleur].join(" ").toLowerCase().includes(filter)
+  );
+  const totalBottles = wines.reduce((sum, w) => sum + (Number(w.qte) || 0), 0);
+  $("total").textContent = wines.length
+    ? `${totalBottles} bouteilles, ${wines.length} references`
+    : "Votre cave est vide.";
+
+  $("list").replaceChildren(...filtered.map((w) => {
+    const btn = el("button", null, "wine");
+    if (w.thumb && w.thumb.startsWith("data:image/")) {
+      const img = el("img");
+      img.src = w.thumb;
+      img.alt = "";
+      btn.append(img);
+    }
+    btn.append(el("span", `${w.nom || "Vin"} ${w.millesime || ""} (x${w.qte || 0})`));
+    btn.onclick = () => renderSheet($("detail"), w);
+    return btn;
+  }));
+}
+
+function stopCam() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null;
+  $("live").hidden = true;
+}
+
+$("shoot").onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
+    $("video").srcObject = stream;
+    $("live").hidden = false;
+    await $("video").play();
+    torch = false;
+    $("flash").hidden = false;
+  } catch (_) {
+    stopCam();
+    say("Camera indisponible. Utilisez Importer une image ou la recherche texte.");
+  }
+};
+$("stop").onclick = stopCam;
+$("flash").onclick = async () => {
+  if (!stream) return;
+  try {
+    const track = stream.getVideoTracks()[0];
+    await track.applyConstraints({ advanced: [{ torch: !torch }] });
+    torch = !torch;
+  } catch (_) {}
+};
+$("snap").onclick = () => {
+  const video = $("video");
+  if (!video.videoWidth) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  stopCam();
+  canvas.toBlob((blob) => searchWine(blob), "image/jpeg", 0.9);
+};
+
+$("fileInput").onchange = (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (file) searchWine(file);
+};
+
+const runText = () => {
+  const text = $("q").value.trim();
+  if (text) searchWine(null, text);
+};
+$("go").onclick = runText;
+$("q").onkeydown = (e) => { if (e.key === "Enter") runText(); };
+$("filter").oninput = drawCave;
+
+const switchTab = (isCave) => {
+  $("scan").hidden = isCave;
+  $("cave").hidden = !isCave;
+  $("tC").className = isCave ? "on" : "";
+  $("tS").className = isCave ? "" : "on";
+};
+$("tS").onclick = () => switchTab(false);
+$("tC").onclick = () => switchTab(true);
+
+if (!getApiKey()) {
+  say("Ajoutez votre cle API Gemini via le bouton API.");
+}
+loadCave();

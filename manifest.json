@@ -1,0 +1,21 @@
+{
+  "name": "Ma cave",
+  "short_name": "Ma cave",
+  "description": "Application de cave a vin : scannez une bouteille, consultez prix moyen, garde, accords et notes.",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbeff0",
+  "theme_color": "#5c1030",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "196x196",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
