@@ -148,8 +148,13 @@ async function searchWine(file, queryText, prevMeta, targetBox) {
     }
 
     const prompt = `Tu es sommelier. ${file ? "Identifie le vin sur la photo." : "Identifie ce vin : " + queryText}
-Reponds uniquement en JSON valide, en francais :
-{"trouve":true,"nom":"","producteur":"","millesime":2020,"region":"","couleur":"","prix_moyen":"environ 15 € (75 cl)","boire_de":2024,"boire_a":2030,"apogee_de":2026,"apogee_a":2028,"garde_detail":"courte phrase","profil":{"corps":3,"tanins":3,"acidite":3,"sucre":1},"points_forts":[""],"points_faibles":[""],"accords":[""],"avis":"resume court","certitude":"haute|moyenne|faible"}
+Donne son prix moyen, sa période de consommation pour ce millésime, ses accords, son profil et toutes les notes disponibles (Vivino, La RVF, Guide Hachette, Bettane+Desseauve, Parker/Wine Advocate, etc.).
+Règle pour notes_millesimes :
+- Liste les notes trouvées (ramenées sur 5) avec la source.
+- Si rien n'est trouvé pour ce millésime exact, mets "notes_annees_proches": true et donne jusqu'à 3 années proches avec note et court avis.
+- N'invente jamais une note. Si rien n'est trouvé, laisse [].
+Réponds uniquement en JSON valide, en français :
+{"trouve":true,"nom":"","producteur":"","millesime":2020,"region":"","couleur":"","prix_moyen":"environ 15 € (75 cl)","boire_de":2024,"boire_a":2030,"apogee_de":2026,"apogee_a":2028,"garde_detail":"une phrase courte","profil":{"corps":3,"tanins":3,"acidite":3,"sucre":1},"notes_annees_proches":false,"notes_millesimes":[{"annee":2019,"note_sur_5":4.1,"source":"Vivino / Guide Hachette","avis":"court avis"}],"points_forts":["2 mots"],"points_faibles":["2 mots"],"accords":[""],"note":"résumé des sources","avis":"résumé court","certitude":"haute|moyenne|faible"}
 Si non reconnu : {"trouve":false}`;
 
     say("Recherche en cours...");
