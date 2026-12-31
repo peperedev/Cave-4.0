@@ -1,4 +1,4 @@
-const CACHE = "ma-cave-v8";
+const CACHE = "ma-cave-v9";
 const ASSETS = ["./", "./index.html", "./app.js", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
