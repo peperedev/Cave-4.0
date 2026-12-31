@@ -113,10 +113,10 @@ async function callGemini(prompt, blob) {
   if (!apiKey) throw new Error("NO_KEY");
 
   const attempts = [
-    ["gemini-3.8-flash", true],
+    ["gemini-3.5-flash-lite", false],
     ["gemini-3.8-flash", false],
-    ["gemini-2.5-flash", true],
-    ["gemini-2.5-flash", false]
+    ["gemini-3.5-flash-lite", true],
+    ["gemini-3.8-flash", true]
   ];
   let lastError = null;
   for (const [model, useSearch] of attempts) {
